@@ -1,0 +1,61 @@
+name: Publish SYLAR Assets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'avatars/**'
+      - 'wallpapers/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/**'
+  workflow_dispatch:
+    inputs:
+      allow_empty:
+        description: 'Permitir un catálogo vacío intencionalmente (solo inicio o vaciado explícito)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: sylar-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Configurar GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+      - name: Pruebas de generadores
+        run: npm test
+      - name: Validar y generar ambos catálogos
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+          ALLOW_EMPTY_CATALOGS: ${{ inputs.allow_empty == true && '1' || '0' }}
+        run: npm run build
+      - name: Preparar publicación
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar catálogos
+        id: deployment
+        uses: actions/deploy-pages@v4
